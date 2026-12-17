@@ -35,9 +35,9 @@ int32_t on_input(android_app* app, AInputEvent* event) {
     else if (action == AMOTION_EVENT_ACTION_CANCEL) pointer_action = cdroid::PointerAction::Cancel;
     else return 0;
     const cdroid::PointerEvent pointer{pointer_action, x, y};
-    const bool handled = state->count_button.dispatch_pointer(pointer) |
-                         state->theme_button.dispatch_pointer(pointer);
-    return handled ? 1 : 0;
+    const bool count_handled = state->count_button.dispatch_pointer(pointer);
+    const bool theme_handled = state->theme_button.dispatch_pointer(pointer);
+    return count_handled || theme_handled ? 1 : 0;
 }
 
 void draw(android_app* app, State& state) {
@@ -97,7 +97,6 @@ void on_command(android_app* app, int32_t command) {
 }
 
 extern "C" void android_main(android_app* app) {
-    app_dummy();
     try {
         cdroid::Font font("/system/fonts/Roboto-Regular.ttf");
         State state;
