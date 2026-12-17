@@ -34,6 +34,16 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: set -o pipefail; gradle -p android assembleDebug --stacktrace --info 2>&1 | tee android-build.log
+      - name: Surface Android build diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          lines = pathlib.Path('android-build.log').read_text(errors='replace').splitlines()
+          important = [line for line in lines if any(token in line.lower() for token in ('error:', 'failure:', 'what went wrong', 'exception', 'could not'))]
+          for line in (important[-25:] or lines[-25:]):
+              print('::error::' + line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PY
       - name: Upload Android build log
         if: always()
         uses: actions/upload-artifact@v4
