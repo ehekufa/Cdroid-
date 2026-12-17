@@ -34,6 +34,11 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: set -o pipefail; gradle -p android assembleDebug --stacktrace --info 2>&1 | tee android-build.log
+      - name: Verify NativeActivity entry point
+        run: |
+          LIB=$(find android/app/build/intermediates -name libcdroid_android.so -print -quit)
+          test -n "$LIB"
+          "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$LIB" | grep -q 'ANativeActivity_onCreate'
       - name: Surface Android build diagnostics
         if: failure()
         run: |

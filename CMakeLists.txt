@@ -15,10 +15,11 @@ set_target_properties(cdroid PROPERTIES CXX_EXTENSIONS OFF POSITION_INDEPENDENT_
 
 if(ANDROID)
     set(NATIVE_APP_GLUE_DIR "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
-    add_library(android_native_app_glue STATIC ${NATIVE_APP_GLUE_DIR}/android_native_app_glue.c)
-    target_include_directories(android_native_app_glue PUBLIC ${NATIVE_APP_GLUE_DIR})
-    add_library(cdroid_android SHARED android/native_main.cpp)
-    target_link_libraries(cdroid_android PRIVATE Cdroid::cdroid android_native_app_glue android log)
+    add_library(cdroid_android SHARED
+        android/native_main.cpp
+        ${NATIVE_APP_GLUE_DIR}/android_native_app_glue.c)
+    target_include_directories(cdroid_android PRIVATE ${NATIVE_APP_GLUE_DIR})
+    target_link_libraries(cdroid_android PRIVATE Cdroid::cdroid android log)
     target_compile_features(cdroid_android PRIVATE cxx_std_17)
 endif()
 
