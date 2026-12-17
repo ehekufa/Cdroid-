@@ -2,25 +2,28 @@
 #include <android/log.h>
 #include <android_native_app_glue.h>
 #include <android/native_window.h>
-#include <android/native_window_jni.h>
 
 #include "cdroid/canvas.hpp"
 #include "cdroid/font.hpp"
 #include "cdroid/view.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <string>
 
 namespace {
 constexpr const char* kTag = "Cdroid";
 struct State {
-    cdroid::View count_button;
-    cdroid::View theme_button;
+    cdroid::View count_button, theme_button, smaller_text_button, larger_text_button;
     cdroid::Font* font{nullptr};
     int presses{0};
     bool dark{false};
+    float density{1.0f};
+    float text_scale{1.0f};
     int width{0}, height{0};
+    int px(float dp) const { return static_cast<int>(std::lround(dp * density)); }
 };
 
 int32_t on_input(android_app* app, AInputEvent* event) {
@@ -35,9 +38,11 @@ int32_t on_input(android_app* app, AInputEvent* event) {
     else if (action == AMOTION_EVENT_ACTION_CANCEL) pointer_action = cdroid::PointerAction::Cancel;
     else return 0;
     const cdroid::PointerEvent pointer{pointer_action, x, y};
-    const bool count_handled = state->count_button.dispatch_pointer(pointer);
-    const bool theme_handled = state->theme_button.dispatch_pointer(pointer);
-    return count_handled || theme_handled ? 1 : 0;
+    const bool a = state->count_button.dispatch_pointer(pointer);
+    const bool b = state->theme_button.dispatch_pointer(pointer);
+    const bool c = state->smaller_text_button.dispatch_pointer(pointer);
+    const bool d = state->larger_text_button.dispatch_pointer(pointer);
+    return (a || b || c || d) ? 1 : 0;
 }
 
 void draw(android_app* app, State& state) {
@@ -51,29 +56,43 @@ void draw(android_app* app, State& state) {
     const cdroid::Color surface = state.dark ? cdroid::Color{33,31,38,255} : cdroid::Color{243,237,247,255};
     const cdroid::Color ink = state.dark ? cdroid::Color{230,224,233,255} : cdroid::Color{29,27,32,255};
     const cdroid::Color primary = state.dark ? cdroid::Color{208,188,255,255} : cdroid::Color{103,80,164,255};
-    const int card_w = std::min(560, state.width - 40);
+    const int margin = state.px(24);
+    const int card_w = std::max(state.px(240), std::min(state.px(560), state.width - state.px(40)));
     const int left = (state.width - card_w) / 2;
-    const int top = std::max(32, state.height / 4 - 90);
-    state.count_button.layout(left + 24, top + 220, left + card_w - 24, top + 276);
-    state.theme_button.layout(left + 24, top + 292, left + card_w - 24, top + 348);
+    const int top = std::max(state.px(24), state.height / 4 - state.px(90));
+    const int button_h = state.px(56);
+    state.count_button.layout(left + margin, top + state.px(208), left + card_w - margin, top + state.px(208) + button_h);
+    state.theme_button.layout(left + margin, top + state.px(280), left + card_w - margin, top + state.px(280) + button_h);
+    const int gap = state.px(12);
+    const int half = (card_w - 2 * margin - gap) / 2;
+    state.smaller_text_button.layout(left + margin, top + state.px(352), left + margin + half, top + state.px(352) + button_h);
+    state.larger_text_button.layout(left + margin + half + gap, top + state.px(352), left + card_w - margin, top + state.px(352) + button_h);
 
     cdroid::SoftwareCanvas canvas(state.width, state.height);
     canvas.clear(bg);
-    canvas.fill_round_rect({left, top, left + card_w, top + 380}, 28, surface);
-    canvas.draw_text(*state.font, "Cdroid native demo", left + 28, top + 38, 28, primary);
-    canvas.draw_text(*state.font, "C++ UI without JVM or JNI", left + 28, top + 76, 16, ink);
-    canvas.draw_text(*state.font, "Button presses: " + std::to_string(state.presses), left + 28, top + 142, 20, ink);
-    canvas.fill_round_rect({state.count_button.bounds().left, state.count_button.bounds().top,
-        state.count_button.bounds().right, state.count_button.bounds().bottom}, 24,
-        state.count_button.interaction_state() == cdroid::InteractionState::Pressed ?
-            cdroid::Color{79,55,132,255} : primary);
-    canvas.draw_text(*state.font, "Tap to increment", left + 80, top + 254, 16,
-        state.dark ? cdroid::Color{56,46,78,255} : cdroid::Color{255,255,255,255});
-    canvas.fill_round_rect({state.theme_button.bounds().left, state.theme_button.bounds().top,
-        state.theme_button.bounds().right, state.theme_button.bounds().bottom}, 24, surface);
-    canvas.draw_text(*state.font, state.dark ? "Switch to light theme" : "Switch to dark theme",
-        left + 72, top + 326, 16, ink);
+    canvas.fill_round_rect({left, top, left + card_w, top + state.px(432)}, state.px(28), surface);
+    canvas.draw_text(*state.font, "Cdroid native demo", left + margin, top + state.px(40), state.px(28) * state.text_scale, primary);
+    canvas.draw_text(*state.font, "C++ UI without JVM or JNI", left + margin, top + state.px(78), state.px(16) * state.text_scale, ink);
+    canvas.draw_text(*state.font, "Button presses: " + std::to_string(state.presses), left + margin, top + state.px(142), state.px(20) * state.text_scale, ink);
+    canvas.draw_text(*state.font, "Text size: " + std::to_string(static_cast<int>(state.text_scale * 100)) + "%",
+        left + margin, top + state.px(184), state.px(14) * state.text_scale, ink);
 
+    const auto button_color = state.count_button.interaction_state() == cdroid::InteractionState::Pressed ?
+        (state.dark ? cdroid::Color{168,145,208,255} : cdroid::Color{79,55,132,255}) : primary;
+    const auto& count = state.count_button.bounds();
+    canvas.fill_round_rect({count.left,count.top,count.right,count.bottom}, button_h / 2.0f, button_color);
+    canvas.draw_text(*state.font, "Tap to increment", count.left + state.px(24), count.top + button_h / 2 + state.px(5),
+        state.px(16) * state.text_scale, state.dark ? cdroid::Color{56,46,78,255} : cdroid::Color{255,255,255,255});
+    const auto& theme = state.theme_button.bounds();
+    canvas.fill_round_rect({theme.left,theme.top,theme.right,theme.bottom}, button_h / 2.0f, surface);
+    canvas.draw_text(*state.font, state.dark ? "Switch to light theme" : "Switch to dark theme",
+        theme.left + state.px(24), theme.top + button_h / 2 + state.px(5), state.px(16) * state.text_scale, ink);
+    const auto& smaller = state.smaller_text_button.bounds();
+    const auto& larger = state.larger_text_button.bounds();
+    canvas.fill_round_rect({smaller.left,smaller.top,smaller.right,smaller.bottom}, button_h / 2.0f, surface);
+    canvas.fill_round_rect({larger.left,larger.top,larger.right,larger.bottom}, button_h / 2.0f, surface);
+    canvas.draw_text(*state.font, "A−", smaller.left + state.px(24), smaller.top + button_h / 2 + state.px(5), state.px(18) * state.text_scale, ink);
+    canvas.draw_text(*state.font, "A+", larger.left + state.px(24), larger.top + button_h / 2 + state.px(5), state.px(18) * state.text_scale, ink);
     ANativeWindow_Buffer buffer{};
     if (ANativeWindow_lock(window, &buffer, nullptr) != 0) return;
     auto* destination = static_cast<std::uint8_t*>(buffer.bits);
@@ -101,8 +120,12 @@ extern "C" void android_main(android_app* app) {
         cdroid::Font font("/system/fonts/Roboto-Regular.ttf");
         State state;
         state.font = &font;
+        const int density = AConfiguration_getDensity(app->config);
+        if (density > 0 && density != ACONFIGURATION_DENSITY_NONE) state.density = density / 160.0f;
         state.count_button.set_on_click([&] { ++state.presses; });
         state.theme_button.set_on_click([&] { state.dark = !state.dark; });
+        state.smaller_text_button.set_on_click([&] { state.text_scale = std::max(0.8f, state.text_scale - 0.1f); });
+        state.larger_text_button.set_on_click([&] { state.text_scale = std::min(2.0f, state.text_scale + 0.1f); });
         app->userData = &state;
         app->onAppCmd = on_command;
         app->onInputEvent = on_input;
